@@ -1,7 +1,3 @@
-"""Camada de dados e regras de negócio da adega.
-
-Nada aqui usa input()/print(): quem chama (a interface) recebe objetos ou exceções.
-"""
 from __future__ import annotations
 
 import os
@@ -14,7 +10,6 @@ DB_ENV_VAR = "ADEGA_DB"
 SCHEMA_VERSION = 2
 DEFAULT_MIN_STOCK = 5
 
-# Os textos ficam iguais aos do sistema original para não separar o histórico já gravado.
 PAYMENT_METHODS = ("Dinheiro", "Pix", "Cartao de debito", "Cartao de credito")
 CASH = "Dinheiro"
 
@@ -22,14 +17,12 @@ PRODUCT_COLUMNS = "id, code, name, price_cents, unit_price_cents, quantity, min_
 
 
 def app_base_dir() -> str:
-    """Pasta do .exe (quando empacotado) ou do projeto."""
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
 
 def resolver_caminho_db() -> str:
-    """Usa a variável ADEGA_DB, se existir; senão <pasta do app>/data/adega.db."""
     env_db = os.environ.get(DB_ENV_VAR)
     if env_db:
         path = os.path.abspath(env_db)
@@ -41,8 +34,6 @@ def resolver_caminho_db() -> str:
 
 DB_PATH = resolver_caminho_db()
 
-
-# --------------------------------------------------------------------------- modelos
 
 @dataclass(frozen=True)
 class Product:
@@ -84,8 +75,6 @@ class SaleReceipt:
     change_cents: int
 
 
-# --------------------------------------------------------------------------- erros
-
 class StockError(Exception):
     def __init__(self, product_name: str):
         super().__init__(product_name)
@@ -101,8 +90,6 @@ class DuplicateCodeError(Exception):
 class ProductNotFoundError(Exception):
     pass
 
-
-# --------------------------------------------------------------------------- schema
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS products (
@@ -141,7 +128,6 @@ CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id);
 
 
 def migrate(con: sqlite3.Connection, db_path: str) -> str | None:
-    """Cria/atualiza o schema. Devolve o caminho do backup se havia um banco antigo."""
     version = con.execute("PRAGMA user_version").fetchone()[0]
     if version >= SCHEMA_VERSION:
         return None
@@ -185,8 +171,6 @@ def connect(db_path: str | None = None) -> tuple[sqlite3.Connection, str | None]
     backup_path = migrate(con, path)
     return con, backup_path
 
-
-# --------------------------------------------------------------------------- produtos
 
 def get_product_by_id(con: sqlite3.Connection, product_id: int) -> Product | None:
     row = con.execute(
@@ -297,19 +281,12 @@ def add_stock(con: sqlite3.Connection, product_id: int, amount: int) -> int:
     ).fetchone()[0]
 
 
-# --------------------------------------------------------------------------- vendas
-
 def record_sale(
         con: sqlite3.Connection,
         cart: list[CartItem],
         method: str,
         paid_cents: int,
 ) -> SaleReceipt:
-    """Grava a venda e baixa o estoque numa única transação.
-
-    Levanta StockError (estoque insuficiente), ValueError (dados inválidos) ou
-    sqlite3.Error. Em qualquer erro nada é alterado.
-    """
     if not cart:
         raise ValueError("O carrinho está vazio.")
     if method not in PAYMENT_METHODS:
@@ -359,10 +336,7 @@ def record_sale(
     return SaleReceipt(sale_id, total, paid_cents, change)
 
 
-# --------------------------------------------------------------------------- relatórios
-
 def sales_summary(con: sqlite3.Connection, day_iso: str) -> tuple[int, int]:
-    """(quantidade de vendas, total em centavos) do dia."""
     count, total = con.execute(
         "SELECT COUNT(*), COALESCE(SUM(total_cents), 0) FROM sales WHERE date(created_at) = ?",
         (day_iso,),
@@ -371,7 +345,6 @@ def sales_summary(con: sqlite3.Connection, day_iso: str) -> tuple[int, int]:
 
 
 def sales_by_payment(con: sqlite3.Connection, day_iso: str) -> list[tuple[str, int, int]]:
-    """[(forma, vendas, total)] do dia, da maior para a menor."""
     return con.execute(
         "SELECT payment_method, COUNT(*), SUM(total_cents) FROM sales"
         " WHERE date(created_at) = ? GROUP BY payment_method ORDER BY SUM(total_cents) DESC",
@@ -393,7 +366,6 @@ def top_products(
 
 
 def recent_sales(con: sqlite3.Connection, limit: int = 50) -> list[tuple[int, str, int, str]]:
-    """[(id, data/hora, total, forma de pagamento)] das vendas mais recentes."""
     return con.execute(
         "SELECT id, created_at, total_cents, payment_method FROM sales ORDER BY id DESC LIMIT ?",
         (limit,),
@@ -401,7 +373,6 @@ def recent_sales(con: sqlite3.Connection, limit: int = 50) -> list[tuple[int, st
 
 
 def get_sale(con: sqlite3.Connection, sale_id: int) -> tuple[str, int, str, int, int] | None:
-    """(data/hora, total, forma, pago, troco) ou None."""
     return con.execute(
         "SELECT created_at, total_cents, payment_method, paid_cents, change_cents"
         " FROM sales WHERE id = ?",
@@ -410,7 +381,6 @@ def get_sale(con: sqlite3.Connection, sale_id: int) -> tuple[str, int, str, int,
 
 
 def sale_items(con: sqlite3.Connection, sale_id: int) -> list[tuple[str, str, int, int, int]]:
-    """[(código, produto, preço un., quantidade, subtotal)] da venda."""
     return con.execute(
         "SELECT product_code, product_name, unit_price_cents, quantity, subtotal_cents"
         " FROM sale_items WHERE sale_id = ? ORDER BY id",

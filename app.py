@@ -1,7 +1,3 @@
-"""Ponto de entrada da Adega: janela principal com menu lateral.
-
-Execute com:  python app.py
-"""
 from __future__ import annotations
 
 import sqlite3
@@ -103,7 +99,6 @@ def main() -> None:
         app.mainloop()
     finally:
         con.close()
-
 
 if __name__ == "__main__":
     main()
